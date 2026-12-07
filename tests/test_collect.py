@@ -305,7 +305,12 @@ def test_the_sdk_accepts_the_devices(docker, monkeypatch):
     )
     response, code = p.handle(request)
     assert code == 0 and "error" not in response
-    assert len(response["devices"]) == 4
+    from omini_docker.networks import SUPPORTED
+
+    # The host, its 5 running containers and the 5 networks they are on; with an
+    # SDK without container networks, the host and its 3 containers reachable
+    # on their own, as before.
+    assert len(response["devices"]) == (11 if SUPPORTED else 4)
 
 
 def test_manifest_groups_the_advanced_fields():
@@ -320,6 +325,7 @@ def test_manifest_groups_the_advanced_fields():
         "url": False,
         "token": False,
         "environment": False,
+        "networks": False,
         "verify_tls": True,
         "timeout_s": True,
     }
@@ -376,3 +382,27 @@ def test_a_container_says_what_it_runs_and_publishes(docker, cfg):
     assert jf.replicas is None and jf.addresses is None  # not a Swarm service
     pihole = devices["pihole"].container  # its own address: its ports are scanned there
     assert pihole.name == "pihole" and pihole.ports is None
+
+
+def test_a_host_named_by_its_name_is_reported_at_its_address(docker, cfg, monkeypatch):
+    import socket
+
+    def fake(name, *_args, **_kw):
+        assert name == "server1.lan"
+        return [
+            (socket.AF_INET6, 1, 6, "", ("fd00::50", 0, 0, 0)),
+            (socket.AF_INET, 1, 6, "", ("192.168.1.50", 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    cfg["url"] = "http://server1.lan:2375"
+    host = collect(cfg)[0]
+    assert host.key == "docker:server1.lan"  # its name: stable
+    assert (host.host, host.ips) == ("192.168.1.50", ["192.168.1.50"])  # IPv4 first
+
+
+def test_a_local_socket_proxy_is_reported_at_loopback(docker, cfg):
+    # Omini knows which of its own addresses the network sees for 127.0.0.1.
+    cfg["url"] = "http://127.0.0.1:2375"
+    host = collect(cfg)[0]
+    assert (host.host, host.ips) == ("127.0.0.1", None)

@@ -89,6 +89,14 @@ def docker(monkeypatch):
 def cfg():
     from omini_sdk import Config
 
+    # The classic layout: only containers reachable on their own are drawn.
+    return Config({"source": "Docker Engine", "url": "http://192.168.1.50:2375", "networks": False})
+
+
+@pytest.fixture
+def net_cfg():
+    from omini_sdk import Config
+
     return Config({"source": "Docker Engine", "url": "http://192.168.1.50:2375"})
 
 
@@ -96,4 +104,11 @@ def cfg():
 def portainer_cfg():
     from omini_sdk import Config
 
-    return Config({"source": "Portainer", "url": "https://192.168.1.50:9443", "token": TOKEN})
+    return Config(
+        {
+            "source": "Portainer",
+            "url": "https://192.168.1.50:9443",
+            "token": TOKEN,
+            "networks": False,
+        }
+    )

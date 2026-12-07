@@ -11,8 +11,10 @@ description: >-
   under the host that runs it. A container with its own address on a
   macvlan or ipvlan network is its own device (with its MAC, IPs and
   ports); a container or Swarm service that publishes ports is the app the
-  network scan finds on them (its image, stack, state and replicas); the
-  others are listed as the host's services. Read-only.
+  network scan finds on them (its image, stack, state and replicas). Each
+  Docker network with running containers is drawn under its host (driver,
+  subnet, internal), with every running container linked to the networks it
+  is on; stopped containers are listed as the host's services. Read-only.
 author: Omini
 homepage: https://github.com/riccardoalv/omini-plugin-docker
 fields:
@@ -48,6 +50,15 @@ fields:
     help: >-
       Portainer only: read just this environment (the number in its address,
       e.g. 2 in #!/2/docker/containers). Empty: every Docker environment.
+  - key: networks
+    type: bool
+    label: Show container networks
+    default: true
+    help: >-
+      Draw each Docker network that has running containers (its driver, subnet
+      and whether it is internal) under its host, with every running container
+      linked to the networks it is on. Off: only containers reachable on their
+      own are drawn, the others are listed as the host's services.
   - key: verify_tls
     type: bool
     label: Verify the TLS certificate

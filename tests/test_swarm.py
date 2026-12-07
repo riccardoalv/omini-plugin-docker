@@ -177,3 +177,54 @@ def test_through_portainer(swarm, portainer_cfg):
     jf = by_name(devices)["homelab_jellyfin"]
     assert jf.key == "docker:192.168.1.50:homelab_jellyfin"
     assert "/api/endpoints/1/docker/services" in swarm.calls
+
+
+@needs_container
+def test_overlay_networks_with_networks_drawn(swarm):
+    from omini_docker.networks import SUPPORTED
+
+    if not SUPPORTED:
+        pytest.skip("the SDK has no container networks")
+    swarm.engine["/networks"] = [
+        {
+            "Name": "ingress",
+            "Id": "i" * 25,
+            "Driver": "overlay",
+            "Scope": "swarm",
+            "Ingress": True,
+            "Internal": False,
+            "IPAM": {"Config": [{"Subnet": "10.0.0.0/24", "Gateway": "10.0.0.1"}]},
+        },
+        {
+            "Name": "homelab_default",
+            "Id": "h" * 25,
+            "Driver": "overlay",
+            "Scope": "swarm",
+            "Internal": False,
+            "IPAM": {"Config": [{"Subnet": "10.0.1.0/24", "Gateway": "10.0.1.1"}]},
+            "Labels": {"com.docker.stack.namespace": "homelab"},
+        },
+        {
+            "Name": "bridge",
+            "Id": "b" * 25,
+            "Driver": "bridge",
+            "Scope": "local",
+            "Internal": False,
+            "IPAM": {"Config": [{"Subnet": "172.17.0.0/16"}]},
+            "Options": {"com.docker.network.bridge.name": "docker0"},
+        },
+    ]
+    devices = by_name(
+        collect(Config({"source": "Docker Engine", "url": "http://192.168.1.42:2375"}))
+    )
+    nets = {n: d for n, d in devices.items() if d.virtual_network is not None}
+    # ingress: only the tasks of services that publish ports, which are their service.
+    assert sorted(nets) == ["bridge", "homelab_default"]
+    overlay = nets["homelab_default"]
+    assert (overlay.virtual_network.driver, overlay.virtual_network.scope) == ("overlay", "swarm")
+    assert overlay.neighbors[0].remote_port is None  # no bridge of its own on the host
+    redis = devices["homelab_redis"]  # a task without published ports, named after its service
+    assert [(nb.local_port, nb.remote_key) for nb in redis.neighbors] == [
+        ("homelab_default", "docker:192.168.1.42:net:homelab_default")
+    ]
+    assert "homelab_jellyfin" in devices and devices["homelab_jellyfin"].virtual_network is None
