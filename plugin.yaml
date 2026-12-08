@@ -6,13 +6,17 @@ entrypoint: main.py
 timeout_s: 120
 description: >-
   Docker hosts through the Engine API (over TCP, ideally behind a read-only
-  socket proxy) or through Portainer with an access token: the host's name,
+  socket proxy), through Portainer with an access token, or (a host on
+  another site, such as a VPS, with no Docker API open) from a snapshot read
+  over SSH: the host's name,
   operating system, CPUs and memory, and every running container placed
   under the host that runs it. A container with its own address on a
   macvlan or ipvlan network is its own device (with its MAC, IPs and
   ports); a container or Swarm service that publishes ports is the app the
-  network scan finds on them (its image, stack, state and replicas); the
-  others are listed as the host's services. Read-only.
+  network scan finds on them (its image, stack, state and replicas). Each
+  Docker network with running containers is drawn under its host (driver,
+  subnet, internal), with every running container linked to the networks it
+  is on; stopped containers are listed as the host's services. Read-only.
 author: Omini
 homepage: https://github.com/riccardoalv/omini-plugin-docker
 fields:
@@ -22,20 +26,22 @@ fields:
     options:
       - Docker Engine
       - Portainer
+      - SSH
     default: Docker Engine
     required: true
     help: >-
       Docker Engine reads one host's API over TCP (e.g. through a read-only
       socket proxy); Portainer reads the Docker environments of a Portainer
-      server, as the plugin's README explains.
+      server; SSH reads a snapshot that omini-docker-snapshot prints on a
+      remote host (a VPS), with the SSH fields below. The plugin's README
+      explains each.
   - key: url
     type: url
     label: Address
-    required: true
     help: >-
       Docker Engine: the API address, e.g. http://192.168.1.50:2375 (a socket
       proxy) or https://192.168.1.50:2376. Portainer: its web interface, e.g.
-      https://192.168.1.50:9443.
+      https://192.168.1.50:9443. Not used with SSH.
   - key: token
     type: secret
     label: Portainer access token
@@ -48,6 +54,88 @@ fields:
     help: >-
       Portainer only: read just this environment (the number in its address,
       e.g. 2 in #!/2/docker/containers). Empty: every Docker environment.
+  - key: reached_via
+    type: string
+    label: Reached via
+    help: >-
+      Optional, for a host on another site: the address of your router's end
+      of the tunnel the host is reached through (e.g. 10.99.0.2, the router's
+      WireGuard address). The host is drawn under that router, on the
+      interface holding it, instead of floating. Docker Engine and SSH only.
+  - key: host_name
+    type: string
+    label: Host name
+    help: >-
+      Optional: the name the host gets on the map, e.g. vps1, instead of the
+      one Docker reports (a VPS is often called after its provider's machine
+      ID). Docker Engine and SSH only; ignored for a host at 127.0.0.1, which
+      Omini recognizes as its own machine by Docker's name.
+  - key: networks
+    type: bool
+    label: Show container networks
+    default: true
+    help: >-
+      Draw each Docker network that has running containers (its driver, subnet
+      and whether it is internal) under its host, with every running container
+      linked to the networks it is on. Off: only containers reachable on their
+      own are drawn, the others are listed as the host's services.
+  - key: ssh_host
+    type: host
+    label: SSH host
+    group: SSH
+    help: >-
+      SSH only: the address (or name) Omini connects to, e.g. 10.99.0.1 (the
+      host's tunnel address) or 192.0.2.10. The host is reported at it.
+  - key: ssh_port
+    type: int
+    label: SSH port
+    default: 22
+    group: SSH
+    help: "SSH only: the port of the host's SSH server."
+  - key: ssh_user
+    type: string
+    label: SSH user
+    default: omini-snap
+    group: SSH
+    help: >-
+      SSH only: the user on the host whose authorized_keys holds Omini's key
+      (a user of its own, without a shell to spare: see the README).
+  - key: ssh_key
+    type: secret
+    label: SSH private key
+    group: SSH
+    help: >-
+      SSH only: an OpenSSH private key without a passphrase, pasted whole
+      (-----BEGIN OPENSSH PRIVATE KEY----- … -----END OPENSSH PRIVATE KEY-----),
+      made for Omini alone (ssh-keygen -t ed25519 -N '' -f omini-vps1). Only
+      this key is used: no password, no agent. Stored encrypted, never logged.
+  - key: ssh_host_key
+    type: string
+    label: Pinned host key
+    group: SSH
+    help: >-
+      SSH only, required: the host's public key, e.g. "ssh-ed25519 AAAA…" (from
+      /etc/ssh/ssh_host_ed25519_key.pub on the host, or a known_hosts line).
+      Omini refuses to connect to a host with another key; there is no
+      trust on first use. ssh-ed25519, ecdsa-sha2-nistp256/384/521 and ssh-rsa.
+  - key: ssh_command
+    type: string
+    label: Remote command
+    default: omini-docker-snapshot
+    group: SSH
+    help: >-
+      SSH only: the command that prints the snapshot (simple setup). In the
+      hardened setup the host's authorized_keys forces its own command and
+      this one is ignored.
+  - key: refresh_min
+    type: int
+    label: Refresh interval (minutes)
+    default: 15
+    group: SSH
+    help: >-
+      SSH only: how often the host is asked (1 to 1440); between pulls the last
+      snapshot is shown. After 3 failed pulls in a row, or a snapshot taken
+      more than 3 intervals ago, the host is reported unreachable.
   - key: verify_tls
     type: bool
     label: Verify the TLS certificate

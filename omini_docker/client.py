@@ -9,15 +9,43 @@ https://docs.portainer.io/api/docs
 from __future__ import annotations
 
 import re
+from typing import Any, Protocol
 
 import httpx
 from omini_sdk.http import Client as HttpClient
 from omini_sdk.http import Forbidden, NotFound, Unavailable, normalize_url
 
-__all__ = ["ENGINE", "PORTAINER", "SECTIONS", "Client", "Forbidden", "NotFound", "Unavailable"]
+__all__ = [
+    "ENGINE",
+    "PORTAINER",
+    "SECTIONS",
+    "SSH",
+    "Client",
+    "Forbidden",
+    "NotFound",
+    "Reader",
+    "Unavailable",
+]
 
 ENGINE = "Docker Engine"
 PORTAINER = "Portainer"
+SSH = "SSH"
+
+
+class Reader(Protocol):
+    """What the collection reads through: the Engine API (or Portainer) client,
+    or a snapshot pulled over SSH (snapshot.Snapshot). ``get`` answers an
+    Engine API path with its JSON body; ``host`` is the address in device
+    keys, ``base`` where it reads from, in messages."""
+
+    source: str
+    host: str
+    base: str
+
+    def get(self, path: str, params: dict[str, Any] | None = None) -> Any: ...
+
+    def close(self) -> None: ...
+
 
 # What a socket proxy (tecnativa/docker-socket-proxy and alikes) must allow
 # for each piece of data, by the API section it opens.

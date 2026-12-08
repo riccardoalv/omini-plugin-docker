@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""omini-docker-snapshot: print what Omini's Docker plugin reads of this host,
+as one JSON object, for its SSH source.
+
+    {"snapshot": 1, "taken_at": "<RFC 3339>", "version": {...}, "info": {...},
+     "containers": [...], "networks": [...]}
+
+These are the Docker Engine API's answers to GET /version, /info,
+/containers/json?all=1 and /networks, read from the local socket, with
+what Omini does not need left out: container labels other than the
+Compose / stack / Swarm ones, the containers' commands and mounts, network
+labels, and everything in /info but the host's name, system, CPUs, memory
+and Swarm role. It never inspects a container, reads logs or lists images.
+
+    omini-docker-snapshot                      # print it (simple setup)
+    omini-docker-snapshot --write /var/lib/omini-snapshot/docker.json
+                                               # write it atomically, mode 0644
+                                               # (hardened setup, from a timer)
+
+Python 3.6+ standard library only. Needs read access to the Docker socket
+(root, or the docker group: in the hardened setup only the timer has it).
+"""
+
+import argparse
+import datetime
+import http.client
+import json
+import os
+import socket
+import sys
+import tempfile
+
+CONTRACT = 1
+DEFAULT_SOCKET = "/var/run/docker.sock"
+TIMEOUT_S = 30
+MAX_ANSWER_BYTES = 64 * 1024 * 1024
+
+# The only requests made: lists, never inspect, logs or images.
+PATHS = {
+    "version": "/version",
+    "info": "/info",
+    "containers": "/containers/json?all=1",
+    "networks": "/networks",
+}
+
+CONTAINER_LABELS = (
+    "com.docker.compose.project",
+    "com.docker.stack.namespace",
+    "com.docker.swarm.service.name",
+    "com.docker.swarm.task.name",
+)
+CONTAINER_KEYS = (
+    "Id",
+    "Names",
+    "Image",
+    "State",
+    "Status",
+    "Created",
+    "Ports",
+    "Labels",
+    "HostConfig",
+    "NetworkSettings",
+)
+INFO_KEYS = (
+    "Name",
+    "OperatingSystem",
+    "OSType",
+    "Architecture",
+    "KernelVersion",
+    "ServerVersion",
+    "NCPU",
+    "MemTotal",
+)
+SWARM_KEYS = ("LocalNodeState", "ControlAvailable", "NodeID")
+NETWORK_KEYS = (
+    "Id",
+    "Name",
+    "Driver",
+    "Scope",
+    "Internal",
+    "Attachable",
+    "Ingress",
+    "EnableIPv6",
+    "Created",
+)
+NETWORK_OPTIONS = ("com.docker.network.bridge.name", "parent")
+
+
+class UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__("localhost", timeout=TIMEOUT_S)
+        self.socket_path = path
+
+    def connect(self):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(TIMEOUT_S)
+        sock.connect(self.socket_path)
+        self.sock = sock
+
+
+def get(socket_path, path):
+    conn = UnixConnection(socket_path)
+    try:
+        conn.request("GET", path, headers={"Host": "docker", "User-Agent": "omini-docker-snapshot"})
+        r = conn.getresponse()
+        body = r.read(MAX_ANSWER_BYTES + 1)
+        if len(body) > MAX_ANSWER_BYTES:
+            raise SystemExit("omini-docker-snapshot: %s: answer too large" % path)
+        if r.status != 200:
+            raise SystemExit("omini-docker-snapshot: %s: Docker answered %d" % (path, r.status))
+        return json.loads(body.decode("utf-8"))
+    finally:
+        conn.close()
+
+
+def container(row):
+    out = {k: row[k] for k in CONTAINER_KEYS if k in row}
+    labels = row.get("Labels")
+    out["Labels"] = (
+        {k: v for k, v in labels.items() if k in CONTAINER_LABELS}
+        if isinstance(labels, dict)
+        else {}
+    )
+    host = row.get("HostConfig")
+    out["HostConfig"] = (
+        {k: host[k] for k in ("NetworkMode",) if k in host} if isinstance(host, dict) else {}
+    )
+    return out
+
+
+def network(row):
+    """Only what Omini reads: an allowlist, so a field Docker adds later never
+    leaves the host unseen. Labels are dropped; options keep the bridge name
+    and a macvlan's parent; IPAM keeps the subnets and gateways."""
+    out = {k: row[k] for k in NETWORK_KEYS if k in row}
+    opts = row.get("Options")
+    out["Options"] = (
+        {k: str(opts[k]) for k in NETWORK_OPTIONS if k in opts} if isinstance(opts, dict) else {}
+    )
+    ipam = row.get("IPAM")
+    configs = ipam.get("Config") if isinstance(ipam, dict) else None
+    out["IPAM"] = {
+        "Config": [
+            {k: c[k] for k in ("Subnet", "Gateway") if k in c}
+            for c in (configs if isinstance(configs, list) else [])
+            if isinstance(c, dict)
+        ]
+    }
+    return out
+
+
+def info(body):
+    out = {k: body[k] for k in INFO_KEYS if k in body}
+    swarm = body.get("Swarm")
+    if isinstance(swarm, dict):
+        out["Swarm"] = {k: swarm[k] for k in SWARM_KEYS if k in swarm}
+    return out
+
+
+def snapshot(socket_path):
+    answers = {key: get(socket_path, path) for key, path in PATHS.items()}
+    if not isinstance(answers["containers"], list) or not isinstance(answers["networks"], list):
+        raise SystemExit("omini-docker-snapshot: unexpected answer from Docker")
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    return {
+        "snapshot": CONTRACT,
+        "taken_at": now.isoformat().replace("+00:00", "Z"),
+        "version": answers["version"] if isinstance(answers["version"], dict) else {},
+        "info": info(answers["info"]) if isinstance(answers["info"], dict) else {},
+        "containers": [container(r) for r in answers["containers"] if isinstance(r, dict)],
+        "networks": [network(r) for r in answers["networks"] if isinstance(r, dict)],
+    }
+
+
+def write(path, data):
+    """Writes next to path, then renames: a reader sees the old file or the
+    new one, never half of one."""
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix=".omini-snapshot-", dir=folder)
+    try:
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def socket_default():
+    host = os.environ.get("DOCKER_HOST", "")
+    return host[len("unix://") :] if host.startswith("unix://") else DEFAULT_SOCKET
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="omini-docker-snapshot",
+        description="Print (or write) what Omini's Docker plugin reads of this host.",
+    )
+    parser.add_argument("--socket", default=socket_default(), help="Docker socket (%(default)s)")
+    parser.add_argument("--write", metavar="PATH", help="write atomically to PATH (mode 0644)")
+    args = parser.parse_args(argv)
+    try:
+        data = json.dumps(snapshot(args.socket), separators=(",", ":")).encode("utf-8")
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        raise SystemExit("omini-docker-snapshot: cannot read Docker at %s: %s" % (args.socket, e))
+    if args.write:
+        write(args.write, data + b"\n")
+    else:
+        sys.stdout.buffer.write(data + b"\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

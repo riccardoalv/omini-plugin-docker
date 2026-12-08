@@ -305,7 +305,12 @@ def test_the_sdk_accepts_the_devices(docker, monkeypatch):
     )
     response, code = p.handle(request)
     assert code == 0 and "error" not in response
-    assert len(response["devices"]) == 4
+    from omini_docker.networks import SUPPORTED
+
+    # The host, its 5 running containers and the 5 networks they are on; with an
+    # SDK without container networks, the host and its 3 containers reachable
+    # on their own, as before.
+    assert len(response["devices"]) == (11 if SUPPORTED else 4)
 
 
 def test_manifest_groups_the_advanced_fields():
@@ -314,14 +319,24 @@ def test_manifest_groups_the_advanced_fields():
     manifest = (Path(__file__).parent.parent / "plugin.yaml").read_text()
     assert "\nchanges:" not in manifest and "\nbackup:" not in manifest  # read-only
     fields = manifest.split("\nfields:", 1)[1].split("\n  - key: ")[1:]
-    groups = {f.split("\n", 1)[0]: "group: Advanced" in f for f in fields}
+
+    def group(f):
+        return next((ln.split(": ", 1)[1] for ln in f.splitlines() if "group: " in ln), None)
+
+    groups = {f.split("\n", 1)[0]: group(f) for f in fields}
+    ssh = ("ssh_host", "ssh_port", "ssh_user", "ssh_key", "ssh_host_key", "ssh_command")
     assert groups == {
-        "source": False,
-        "url": False,
-        "token": False,
-        "environment": False,
-        "verify_tls": True,
-        "timeout_s": True,
+        "source": None,
+        "url": None,
+        "token": None,
+        "environment": None,
+        "reached_via": None,
+        "host_name": None,
+        "networks": None,
+        **dict.fromkeys(ssh, "SSH"),
+        "refresh_min": "SSH",
+        "verify_tls": "Advanced",
+        "timeout_s": "Advanced",
     }
 
 
@@ -376,3 +391,40 @@ def test_a_container_says_what_it_runs_and_publishes(docker, cfg):
     assert jf.replicas is None and jf.addresses is None  # not a Swarm service
     pihole = devices["pihole"].container  # its own address: its ports are scanned there
     assert pihole.name == "pihole" and pihole.ports is None
+
+
+def test_a_host_named_by_its_name_is_reported_at_its_address(docker, cfg, monkeypatch):
+    import socket
+
+    def fake(name, *_args, **_kw):
+        assert name == "server1.lan"
+        return [
+            (socket.AF_INET6, 1, 6, "", ("fd00::50", 0, 0, 0)),
+            (socket.AF_INET, 1, 6, "", ("192.168.1.50", 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    cfg["url"] = "http://server1.lan:2375"
+    host = collect(cfg)[0]
+    assert host.key == "docker:server1.lan"  # its name: stable
+    assert (host.host, host.ips) == ("192.168.1.50", ["192.168.1.50"])  # IPv4 first
+
+
+def test_a_local_socket_proxy_is_reported_at_loopback(docker, cfg):
+    # Omini knows which of its own addresses the network sees for 127.0.0.1.
+    cfg["url"] = "http://127.0.0.1:2375"
+    host = collect(cfg)[0]
+    assert (host.host, host.ips) == ("127.0.0.1", None)
+
+
+def test_host_name_names_an_engine_host(docker, cfg):
+    cfg["host_name"] = "server1"
+    assert collect(cfg)[0].name == "server1"
+
+
+def test_host_name_is_ignored_at_loopback(docker, cfg):
+    # Omini merges a host at 127.0.0.1 into its own machine by Docker's name
+    # (the machine's hostname): another name would split that machine in two.
+    cfg["url"] = "http://127.0.0.1:2375"
+    cfg["host_name"] = "server1"
+    assert collect(cfg)[0].name == "docker1"

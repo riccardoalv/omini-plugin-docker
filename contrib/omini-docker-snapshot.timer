@@ -1,0 +1,11 @@
+# Runs omini-docker-snapshot.service every 5 minutes (hardened setup).
+[Unit]
+Description=Write the Docker snapshot for Omini every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
