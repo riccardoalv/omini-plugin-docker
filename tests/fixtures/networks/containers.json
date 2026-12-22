@@ -1,0 +1,238 @@
+[
+  {
+    "Id": "aa00000000000000000000000000000000000000000000000000000000000001",
+    "Names": [
+      "/acme-proxy-1"
+    ],
+    "Image": "nginx:1.27",
+    "Ports": [
+      {
+        "IP": "0.0.0.0",
+        "PrivatePort": 80,
+        "PublicPort": 8080,
+        "Type": "tcp"
+      },
+      {
+        "IP": "::",
+        "PrivatePort": 80,
+        "PublicPort": 8080,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "proxy"
+    },
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "acme_front"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "acme_front": {
+          "NetworkID": "0a1b2c3d4e5f",
+          "IPAddress": "172.20.0.2",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:14:00:02"
+        }
+      }
+    }
+  },
+  {
+    "Id": "aa00000000000000000000000000000000000000000000000000000000000002",
+    "Names": [
+      "/acme-app-1"
+    ],
+    "Image": "registry.example/acme/app:2.1",
+    "Ports": [
+      {
+        "PrivatePort": 3000,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "app"
+    },
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "acme_front"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "acme_back": {
+          "NetworkID": "9f8e7d6c5b4a",
+          "IPAddress": "172.21.0.3",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:15:00:03"
+        },
+        "acme_front": {
+          "NetworkID": "0a1b2c3d4e5f",
+          "IPAddress": "172.20.0.3",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:14:00:03"
+        }
+      }
+    }
+  },
+  {
+    "Id": "aa00000000000000000000000000000000000000000000000000000000000003",
+    "Names": [
+      "/acme-db-1"
+    ],
+    "Image": "postgres:16@sha256:0123abcd",
+    "Ports": [
+      {
+        "PrivatePort": 5432,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "db"
+    },
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "acme_back"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "acme_back": {
+          "NetworkID": "9f8e7d6c5b4a",
+          "IPAddress": "172.21.0.2",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:15:00:02"
+        }
+      }
+    }
+  },
+  {
+    "Id": "aa00000000000000000000000000000000000000000000000000000000000004",
+    "Names": [
+      "/acme-cache-1"
+    ],
+    "Image": "redis:7",
+    "Ports": [
+      {
+        "PrivatePort": 6379,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "cache"
+    },
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "bridge"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "NetworkID": "f2de39df4171",
+          "IPAddress": "172.17.0.2",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:11:00:02"
+        }
+      }
+    }
+  },
+  {
+    "Id": "aa00000000000000000000000000000000000000000000000000000000000005",
+    "Names": [
+      "/acme-admin-1"
+    ],
+    "Image": "example/db-admin:5",
+    "Ports": [
+      {
+        "IP": "127.0.0.1",
+        "PrivatePort": 8080,
+        "PublicPort": 8081,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "admin"
+    },
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "acme_back"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "acme_back": {
+          "NetworkID": "9f8e7d6c5b4a",
+          "IPAddress": "172.21.0.4",
+          "IPPrefixLen": 16,
+          "MacAddress": "02:42:ac:15:00:04"
+        }
+      }
+    }
+  },
+  {
+    "Id": "bb00000000000000000000000000000000000000000000000000000000000001",
+    "Names": [
+      "/vpn"
+    ],
+    "Image": "example/vpn-client:1",
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "lan"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "lan": {
+          "NetworkID": "9c1a7e3b2d4f",
+          "IPAddress": "192.168.1.70",
+          "IPPrefixLen": 24,
+          "MacAddress": "02:42:c0:a8:01:46"
+        }
+      }
+    }
+  },
+  {
+    "Id": "bb00000000000000000000000000000000000000000000000000000000000002",
+    "Names": [
+      "/downloader"
+    ],
+    "Image": "example/downloader:3",
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "HostConfig": {
+      "NetworkMode": "container:bb00000000000000000000000000000000000000000000000000000000000001"
+    },
+    "NetworkSettings": {
+      "Networks": {}
+    }
+  },
+  {
+    "Id": "cc00000000000000000000000000000000000000000000000000000000000001",
+    "Names": [
+      "/acme-migrate-1"
+    ],
+    "Image": "registry.example/acme/app:2.1",
+    "Ports": [],
+    "Labels": {
+      "com.docker.compose.project": "acme",
+      "com.docker.compose.service": "migrate"
+    },
+    "State": "exited",
+    "HostConfig": {
+      "NetworkMode": "acme_back"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "acme_back": {
+          "NetworkID": "9f8e7d6c5b4a",
+          "IPAddress": "",
+          "IPPrefixLen": 0,
+          "MacAddress": ""
+        }
+      }
+    }
+  }
+]
