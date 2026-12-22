@@ -658,8 +658,14 @@ def read_containers(c: Client, env: Environment) -> list[dict[str, Any]]:
 
 def draw_networks(cfg: Config | None, nets: dict[str, Network]) -> bool:
     """Container networks are drawn when the SDK has them, /networks was read
-    and the "networks" field is on (the default)."""
-    return nw.SUPPORTED and CONTAINER and bool(nets) and (cfg is None or cfg.bool("networks", True))
+    and the "networks" field is on (off by default: small first)."""
+    return (
+        nw.SUPPORTED
+        and CONTAINER
+        and bool(nets)
+        and cfg is not None
+        and cfg.bool("networks", False)
+    )
 
 
 def network_devices(

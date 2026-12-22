@@ -299,7 +299,11 @@ def test_the_sdk_accepts_the_devices(docker, monkeypatch):
         {
             "protocol": 1,
             "action": "collect",
-            "config": {"source": "Docker Engine", "url": "http://192.168.1.50:2375"},
+            "config": {
+                "source": "Docker Engine",
+                "url": "http://192.168.1.50:2375",
+                "networks": True,
+            },
             "state_dir": "/tmp/omini-docker-test",
         }
     )

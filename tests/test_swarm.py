@@ -215,7 +215,9 @@ def test_overlay_networks_with_networks_drawn(swarm):
         },
     ]
     devices = by_name(
-        collect(Config({"source": "Docker Engine", "url": "http://192.168.1.42:2375"}))
+        collect(
+            Config({"source": "Docker Engine", "url": "http://192.168.1.42:2375", "networks": True})
+        )
     )
     nets = {n: d for n, d in devices.items() if d.virtual_network is not None}
     # ingress: only the tasks of services that publish ports, which are their service.

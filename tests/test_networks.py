@@ -160,6 +160,21 @@ def test_off_without_the_networks_section(acme, net_cfg):
     assert sorted(devices) == [f"docker:{HOST}", key("acme-admin-1"), key("acme-proxy-1")]
 
 
+def test_off_by_default(acme):
+    from omini_sdk import Config
+
+    devices = devices_of(Config({"source": "Docker Engine", "url": f"http://{HOST}:2375"}))
+    assert all(d.virtual_network is None for d in devices.values())
+    assert key("acme-db-1") not in devices  # the host's service, as before
+    assert all(nb.remote_key is None for d in devices.values() for nb in d.neighbors or [])
+
+
+def test_the_manifest_leaves_it_off():
+    manifest = (Path(__file__).parent.parent / "plugin.yaml").read_text()
+    field = manifest.split("\n  - key: networks\n", 1)[1].split("\n  - key: ", 1)[0]
+    assert "default: false" in field
+
+
 def test_off_when_the_field_says_so(acme, net_cfg):
     net_cfg["networks"] = False
     devices = devices_of(net_cfg)

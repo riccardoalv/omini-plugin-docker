@@ -97,7 +97,8 @@ def cfg():
 def net_cfg():
     from omini_sdk import Config
 
-    return Config({"source": "Docker Engine", "url": "http://192.168.1.50:2375"})
+    # "Show container networks" on (it is off by default).
+    return Config({"source": "Docker Engine", "url": "http://192.168.1.50:2375", "networks": True})
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 # omini-plugin-docker
 
-[Omini](https://github.com/riccardoalv/omini) plugin for **Docker**: one host through the **Docker Engine API** over TCP (ideally behind a read-only socket proxy), or every Docker environment of a **Portainer** server through its API with an access token. Each running container that can be reached on its own, and each Swarm service that publishes ports, is reported **under the host that runs it**, with what it runs and publishes, so that Omini shows a self-hosted app as **one node: the app its network scan found on that port** (Jellyfin, with its icon and its link), carrying the container or service behind it. Each Docker **network** that has running containers is drawn under its host (driver, subnets, internal or not), with **every running container linked to the networks it is on**: a container on two networks is one node with two links, and one left outside its stack's network shows it. Stopped containers are listed as the host's services.
+[Omini](https://github.com/riccardoalv/omini) plugin for **Docker**: one host through the **Docker Engine API** over TCP (ideally behind a read-only socket proxy), or every Docker environment of a **Portainer** server through its API with an access token. Each running container that can be reached on its own, and each Swarm service that publishes ports, is reported **under the host that runs it**, with what it runs and publishes, so that Omini shows a self-hosted app as **one node: the app its network scan found on that port** (Jellyfin, with its icon and its link), carrying the container or service behind it. With **Show container networks** on, each Docker **network** that has running containers is drawn under its host (driver, subnets, internal or not), with **every running container linked to the networks it is on**: a container on two networks is one node with two links, and one left outside its stack's network shows it; off (the default), the other containers are listed as the host's services, as are stopped containers.
 
 It reads with `GET` requests only, and never starts, stops, pulls or inspects anything inside a container.
 
@@ -43,7 +43,7 @@ The host itself is keyed `docker:<address>` (the Engine API has no MAC addresses
 
 ### Container networks
 
-With **Show container networks** on (the default), `/networks` readable and an Omini that has them, each network with at least one running container drawn on it is a device keyed `docker:<host>:net:<name>` (`Docker network`), with `virtual_network`: its `driver` (`bridge`, `overlay`, `macvlan`, `ipvlan`, `host`, `null`), `internal` (its containers reach only each other), `subnets` (IPv4 first) and `scope` (`local`, `swarm`). It hangs from its host on the host's interface for it (`docker0`, `br-<network id>`, a macvlan's `parent`). The default `bridge`, `host` and `none` networks only show up when a container uses them; a network without running containers is not drawn.
+With **Show container networks** on (it is off by default), `/networks` readable and an Omini that has them, each network with at least one running container drawn on it is a device keyed `docker:<host>:net:<name>` (`Docker network`), with `virtual_network`: its `driver` (`bridge`, `overlay`, `macvlan`, `ipvlan`, `host`, `null`), `internal` (its containers reach only each other), `subnets` (IPv4 first) and `scope` (`local`, `swarm`). It hangs from its host on the host's interface for it (`docker0`, `br-<network id>`, a macvlan's `parent`). The default `bridge`, `host` and `none` networks only show up when a container uses them; a network without running containers is not drawn.
 
 Every running container links to each network it is on, naming it by its key (`remote_key`), since every host has a network called `bridge`:
 
@@ -121,7 +121,7 @@ Docker environments (local socket, Portainer agent, Edge agent) are read; Kubern
 | Address | `http://192.168.1.50:2375` / `https://192.168.1.50:9443` | Without a scheme: `http://` and port 2375 for Docker Engine (2376 for `https://`), `https://` and port 9443 for Portainer. `tcp://host:2375` (as in `DOCKER_HOST`) is accepted. IPv6: `http://[fd00::50]:2375` |
 | Portainer access token | `ptr_…` | Portainer only. Stored encrypted by Omini, never logged |
 | Portainer environment ID | `2` | Portainer only, optional: empty reads every Docker environment |
-| Show container networks | on | Draws the networks with running containers and links every running container to its networks; off, only containers reachable on their own are drawn |
+| Show container networks | off | Draws the networks with running containers and links every running container to its networks; off, only containers reachable on their own are drawn |
 | Verify the TLS certificate (Advanced) | off | Portainer uses a self-signed certificate by default |
 | Timeout, seconds (Advanced) | `15` | How long to wait for each answer (5 to 120). A refused connection or a busy API (429, 503) is asked again, twice, with a pause; a read that timed out, once |
 
