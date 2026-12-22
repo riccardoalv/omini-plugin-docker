@@ -101,6 +101,8 @@ services:
 
 Then use `http://192.168.1.50:2375` as the address. `VERSION` and `PING` are allowed by the proxy by default. With `POST: 0` the proxy refuses every change, whatever else is allowed. Without `NETWORKS`, no network is drawn and containers with their own address are listed as the host's services (only published ports make devices); without `INFO`, the host is named by its address. `SERVICES`, `TASKS` and `NODES` only matter on a Swarm manager (a worker is never asked): without `SERVICES` a service's tasks are the containers of the node they run on, as on a host without Swarm; without `TASKS` a service's running replicas come from its status (Docker 24+) or stay unknown; without `NODES` its ports are matched on the manager only. **Test connection** says which of them the proxy refuses.
 
+**`CONTAINERS: 1` also allows a container's inspect** (`/containers/<id>/json`), which returns its environment, secrets included, to whoever reaches the proxy. The plugin never calls it, so an allow-list proxy that passes only `GET` on `/_ping`, `/version`, `/info`, `/containers/json` and `/networks` (plus `/services`, `/tasks` and `/nodes` on a Swarm manager) is enough and safer.
+
 A Docker API over TLS (`https://host:2376`) works when it does not ask for a client certificate; client certificates are not supported (yet).
 
 ## Portainer: an access token
